@@ -43,6 +43,8 @@ h1{font-size:40px;line-height:1.05;margin:0 0 16px;font-weight:800}
 .step button{width:44px;height:44px;border-radius:12px;background:var(--line);font-size:24px;line-height:1}
 .step input{width:64px;height:44px;text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:800 22px "Barlow Condensed",sans-serif}
 .names input{width:100%;height:44px;margin:4px 0;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:16px}
+.names select{width:100%;height:44px;margin:4px 0;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:16px;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 20px) 19px,calc(100% - 14px) 19px;background-size:6px 6px;background-repeat:no-repeat}
+.names select+input{margin-top:0}
 .names h2{font-size:15px;color:var(--mute);font-weight:600;margin:10px 0 4px}
 .total{display:flex;justify-content:space-between;align-items:baseline;margin:6px 4px 16px;color:var(--mute)}
 .total b{font:800 34px "Barlow Condensed",sans-serif;color:var(--ink)}
@@ -135,7 +137,9 @@ const DEF={mode:'emom',loud:false,ready:10,
 let S;
 try{S=Object.assign(structuredClone(DEF),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=structuredClone(DEF)}
 S.emom=Object.assign({},DEF.emom,S.emom);if(!Array.isArray(S.emom.people))S.emom.people=[];
-let subTab='ex';S.tabata=Object.assign({},DEF.tabata,S.tabata);
+let subTab='ex';
+const EXLIST=['Jump rope','Press-ups','Burpees','Squats','Lunges','Sit-ups','Jackknives','Kettlebell swings'];
+const otherOpen=new Set();S.tabata=Object.assign({},DEF.tabata,S.tabata);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const fmt=s=>{s=Math.max(0,Math.round(s));const m=Math.floor(s/60),x=s%60;return m+':'+String(x).padStart(2,'0')};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -159,7 +163,11 @@ function renderSetup(){
     let h=`<div class="tabs sub" role="group" aria-label="Names"><button data-sub="ex" aria-pressed="${subTab==='ex'}">Exercises</button><button data-sub="pp" aria-pressed="${subTab==='pp'}">Participants${np?' ('+np+')':''}</button></div>`;
     if(subTab==='ex'){
       h+='<h2>Exercise names (optional)</h2>';
-      for(let i=0;i<c.ex;i++)h+=`<input data-n="${i}" placeholder="Exercise ${i+1}" value="${esc(c.names[i]||'')}" autocapitalize="sentences" maxlength="40">`;
+      for(let i=0;i<c.ex;i++){
+        const v=(c.names[i]||'').trim(),other=otherOpen.has(i)||(v&&!EXLIST.includes(v));
+        h+=`<select data-s="${i}" aria-label="Exercise ${i+1}"><option value="">Exercise ${i+1}</option>${EXLIST.map(x=>`<option${!other&&x===v?' selected':''}>${esc(x)}</option>`).join('')}<option value="__other"${other?' selected':''}>Other…</option></select>`;
+        if(other)h+=`<input data-n="${i}" placeholder="Type exercise ${i+1}" value="${esc(v)}" autocapitalize="sentences" maxlength="40">`;
+      }
     }else{
       h+='<h2>Participants (optional). Each one moves to the next exercise every interval.</h2>';
       for(let i=0;i<np;i++)h+=`<div class="prow"><input data-p="${i}" placeholder="Person ${i+1}" value="${esc(c.people[i])}" autocapitalize="words" maxlength="30"><button class="del" data-del="${i}" aria-label="Remove person ${i+1}">×</button></div>`;
@@ -188,6 +196,11 @@ $('fields').addEventListener('change',e=>{
 $('names').addEventListener('input',e=>{const i=e.target;
   if(i.dataset.n!=null){S.emom.names[+i.dataset.n]=i.value;save()}
   else if(i.dataset.p!=null){S.emom.people[+i.dataset.p]=i.value;save()}});
+$('names').addEventListener('change',e=>{
+  const s=e.target;if(s.dataset.s==null)return;const i=+s.dataset.s;
+  if(s.value==='__other'){otherOpen.add(i);if(EXLIST.includes((S.emom.names[i]||'').trim()))S.emom.names[i]='';save();renderSetup();const n=document.querySelector(`[data-n="${i}"]`);n&&n.focus()}
+  else{otherOpen.delete(i);S.emom.names[i]=s.value;save();renderSetup()}
+});
 $('names').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.sub){subTab=b.dataset.sub;renderSetup()}
