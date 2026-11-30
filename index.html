@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WOD Timer">
+<meta name="theme-color" content="#111214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>WOD Timer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: gym wall clock, loud and simple, readable from 3 metres
+IDEA: the big LED interval timer bolted to a CrossFit box wall
+PICTURE: the running clock itself fills the screen in green (work) or red (rest)
+COLOUR and TYPE: near-black ground, signal green, signal red, amber for get ready; Barlow Condensed digits
+LAYOUT: one column; setup card, then full-screen run view with thumb controls at the bottom
+*/
+:root{color-scheme:dark;--bg:#111214;--panel:#1c1e22;--line:#2c2f35;--ink:#f3f4f6;--mute:#9aa0a8;--go:#16c95a;--rest:#e8352b;--ready:#f2a81d;
+--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+.num,h1,.big,.phase{font-family:"Barlow Condensed",system-ui,sans-serif}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#setup{max-width:560px;margin:0 auto;padding:calc(var(--safe-t) + 20px) 16px calc(var(--safe-b) + 24px)}
+h1{font-size:40px;line-height:1.05;margin:0 0 16px;font-weight:800}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:14px;padding:4px;margin-bottom:16px}
+.tabs button{min-height:48px;border-radius:10px;background:none;font-weight:600;font-size:17px;color:var(--mute)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.card{background:var(--panel);border-radius:16px;padding:6px 16px;margin-bottom:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row label{font-weight:600}
+.row small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.step{display:flex;align-items:center;gap:6px;flex:none}
+.step button{width:44px;height:44px;border-radius:12px;background:var(--line);font-size:24px;line-height:1}
+.step input{width:64px;height:44px;text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:800 22px "Barlow Condensed",sans-serif}
+.names input{width:100%;height:44px;margin:4px 0;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;color:var(--ink);font-size:16px}
+.names h2{font-size:15px;color:var(--mute);font-weight:600;margin:10px 0 4px}
+.total{display:flex;justify-content:space-between;align-items:baseline;margin:6px 4px 16px;color:var(--mute)}
+.total b{font:800 34px "Barlow Condensed",sans-serif;color:var(--ink)}
+.start{width:100%;min-height:64px;border-radius:16px;background:var(--go);color:#04140a;font:800 26px "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.opt{display:flex;gap:12px;align-items:flex-start;margin:16px 4px 0;color:var(--mute);font-size:14px}
+.opt input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--go)}
+#run{position:fixed;inset:0;display:none;flex-direction:column;background:var(--ready);color:#0b0b0b;padding:calc(var(--safe-t) + 14px) 16px calc(var(--safe-b) + 16px);transition:background .25s}
+#run.on{display:flex}
+#run.work{background:var(--go)}#run.rest{background:var(--rest);color:#fff}#run.done{background:var(--bg);color:var(--ink)}
+.top{display:flex;justify-content:space-between;font-weight:600;font-size:17px;opacity:.85}
+.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+.phase{font-size:clamp(34px,9vw,60px);font-weight:800;line-height:1;text-transform:uppercase}
+.big{font-size:clamp(120px,40vw,300px);font-weight:800;line-height:.95;font-variant-numeric:tabular-nums;margin:4px 0}
+.ex{font-size:clamp(22px,6vw,34px);font-weight:600;line-height:1.15;max-width:90vw;overflow-wrap:anywhere}
+.next{margin-top:10px;font-size:18px;opacity:.8;min-height:27px}
+.bar{height:8px;border-radius:4px;background:rgba(0,0,0,.2);overflow:hidden;margin-bottom:14px}
+.bar i{display:block;height:100%;width:0;background:currentColor;opacity:.7}
+.ctl{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px}
+.ctl button{min-height:72px;border-radius:18px;background:rgba(0,0,0,.18);font:800 22px "Barlow Condensed",sans-serif}
+#run.rest .ctl button{background:rgba(255,255,255,.18)}
+#run.done .ctl button{background:var(--panel)}
+#pause{background:rgba(0,0,0,.32)!important}
+.paused .big{opacity:.45}
+#dlg{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.6);padding:24px;z-index:5}
+#dlg.on{display:grid}
+#dlg div{background:var(--panel);color:var(--ink);border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center}
+#dlg p{font:800 28px "Barlow Condensed",sans-serif;margin:0 0 18px}
+#dlg button{width:100%;min-height:54px;border-radius:14px;margin-top:8px;font-weight:600;font-size:18px;background:var(--line)}
+#dlg .end{background:var(--rest);color:#fff}
+@media(prefers-reduced-motion:reduce){#run{transition:none}}
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>WOD Timer</h1>
+  <div class="tabs" role="group" aria-label="Mode">
+    <button id="t-emom" data-mode="emom">EMOM</button>
+    <button id="t-tabata" data-mode="tabata">Tabata</button>
+  </div>
+  <div class="card" id="fields"></div>
+  <div class="card names" id="names"></div>
+  <div class="total"><span>Total workout</span><b class="num" id="total">0:00</b></div>
+  <button class="start" id="go">START</button>
+  <label class="opt"><input type="checkbox" id="loud"><span>Play beeps even when the silent switch is on. This pauses Spotify, so leave it off if you train with music.</span></label>
+</main>
+
+<section id="run" aria-live="polite">
+  <div class="top"><span id="pos"></span><span id="left"></span></div>
+  <div class="mid">
+    <div class="phase" id="phase">Get ready</div>
+    <div class="big" id="clock">10</div>
+    <div class="ex" id="exname"></div>
+    <div class="next" id="next"></div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="ctl">
+    <button id="stop">STOP</button>
+    <button id="pause">PAUSE</button>
+    <button id="skip">SKIP</button>
+  </div>
+</section>
+
+<div id="dlg" role="dialog" aria-modal="true"><div>
+  <p>End workout?</p>
+  <button class="end" id="dEnd">End workout</button>
+  <button id="dKeep">Keep going</button>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='wodtimer.v1';
+const DEF={mode:'emom',loud:false,ready:10,
+  emom:{work:45,rest:15,ex:5,rounds:4,names:[]},
+  tabata:{work:20,rest:10,rounds:8}};
+let S;
+try{S=Object.assign(structuredClone(DEF),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){S=structuredClone(DEF)}
+S.emom=Object.assign({},DEF.emom,S.emom);S.tabata=Object.assign({},DEF.tabata,S.tabata);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const fmt=s=>{s=Math.max(0,Math.round(s));const m=Math.floor(s/60),x=s%60;return m+':'+String(x).padStart(2,'0')};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const FIELDS={
+  emom:[['work','Work','seconds',5,1,600],['rest','Rest','seconds',5,0,600],['ex','Exercises','per round',1,1,20],['rounds','Rounds','',1,1,50]],
+  tabata:[['work','Work','seconds',5,1,600],['rest','Rest','seconds',5,0,600],['rounds','Rounds','',1,1,50]]
+};
+function clampV(f,v){v=parseInt(v,10);if(isNaN(v))v=f[4];return Math.min(f[5],Math.max(f[4],v))}
+
+function renderSetup(){
+  const m=S.mode,c=S[m];
+  $('t-emom').setAttribute('aria-pressed',m==='emom');$('t-tabata').setAttribute('aria-pressed',m==='tabata');
+  $('fields').innerHTML=FIELDS[m].map(f=>`<div class="row"><label for="f-${f[0]}">${f[1]}${f[2]?`<small>${f[2]}</small>`:''}</label>
+    <div class="step"><button data-k="${f[0]}" data-d="-${f[3]}" aria-label="Less ${f[1]}">−</button>
+    <input id="f-${f[0]}" class="num" inputmode="numeric" pattern="[0-9]*" value="${c[f[0]]}" data-k="${f[0]}">
+    <button data-k="${f[0]}" data-d="${f[3]}" aria-label="More ${f[1]}">+</button></div></div>`).join('');
+  if(m==='emom'){
+    $('names').style.display='';
+    let h='<h2>Exercise names (optional)</h2>';
+    for(let i=0;i<c.ex;i++)h+=`<input data-n="${i}" placeholder="Exercise ${i+1}" value="${esc(c.names[i]||'')}" autocapitalize="sentences" maxlength="40">`;
+    $('names').innerHTML=h;
+  }else $('names').style.display='none';
+  $('loud').checked=!!S.loud;
+  updTotal();
+}
+function updTotal(){const segs=build(false);$('total').textContent=fmt(segs.reduce((a,s)=>a+s.dur,0))}
+
+$('fields').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-k]');if(!b)return;
+  const f=FIELDS[S.mode].find(x=>x[0]===b.dataset.k);
+  S[S.mode][f[0]]=clampV(f,S[S.mode][f[0]]+parseInt(b.dataset.d,10));save();
+  if(f[0]==='ex')renderSetup();else{$('f-'+f[0]).value=S[S.mode][f[0]];updTotal()}
+});
+$('fields').addEventListener('change',e=>{
+  const i=e.target;if(!i.dataset.k)return;
+  const f=FIELDS[S.mode].find(x=>x[0]===i.dataset.k);
+  S[S.mode][f[0]]=clampV(f,i.value);save();
+  if(f[0]==='ex')renderSetup();else{i.value=S[S.mode][f[0]];updTotal()}
+});
+$('names').addEventListener('input',e=>{const i=e.target;if(i.dataset.n==null)return;S.emom.names[+i.dataset.n]=i.value;save()});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{S.mode=b.dataset.mode;save();renderSetup()}));
+$('loud').addEventListener('change',e=>{S.loud=e.target.checked;save()});
+
+/* Build the list of timed segments */
+function build(withReady){
+  const segs=[],m=S.mode,c=S[m];
+  if(withReady)segs.push({t:'ready',dur:S.ready});
+  if(m==='emom'){
+    for(let r=1;r<=c.rounds;r++)for(let e=1;e<=c.ex;e++){
+      const name=(c.names[e-1]||'').trim()||('Exercise '+e);
+      segs.push({t:'work',dur:c.work,r,e,name});
+      if(c.rest>0)segs.push({t:'rest',dur:c.rest,r,e,name});
+    }
+  }else{
+    for(let r=1;r<=c.rounds;r++){
+      segs.push({t:'work',dur:c.work,r,name:''});
+      if(c.rest>0)segs.push({t:'rest',dur:c.rest,r,name:''});
+    }
+  }
+  return segs;
+}
+
+/* Audio */
+let ctx=null;
+function initAudio(){
+  try{if('audioSession' in navigator)navigator.audioSession.type=S.loud?'playback':'ambient'}catch(e){}
+  try{
+    if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state!=='running')ctx.resume();
+    const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0);
+  }catch(e){}
+}
+function tone(freq,dur,vol){
+  if(!ctx)return;
+  try{
+    if(ctx.state!=='running')ctx.resume();
+    const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();
+    o.type='square';o.frequency.value=freq;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.35,t+.01);
+    g.gain.setValueAtTime(vol||.35,t+dur-.03);g.gain.linearRampToValueAtTime(0,t+dur);
+    o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+dur+.02);
+  }catch(e){}
+}
+const beepCount=()=>tone(1000,.12);
+const beepWork=()=>tone(1400,.5,.4);
+const beepRest=()=>tone(500,.6,.4);
+const beepEnd=()=>{tone(1000,1.4,.4)};
+
+/* Wake lock */
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){lock=null}}
+function sleep(){try{lock&&lock.release()}catch(e){}lock=null}
+document.addEventListener('visibilitychange',()=>{if(running&&document.visibilityState==='visible')wake()});
+
+/* Engine */
+let segs=[],idx=0,segStart=0,paused=false,pausedAt=0,lastCount=null,timer=null,running=false,startedAt=0;
+const now=()=>performance.now();
+
+function enter(i){
+  idx=i;lastCount=null;
+  const s=segs[i];
+  if(s.t==='work')beepWork();else if(s.t==='rest')beepRest();
+  paint(s.dur);
+}
+function start(){
+  initAudio();
+  segs=build(true);
+  running=true;paused=false;startedAt=Date.now();
+  $('run').className='on ready';$('pause').textContent='PAUSE';
+  segStart=now();enter(0);
+  wake();
+  clearInterval(timer);timer=setInterval(tick,50);
+}
+function tick(){
+  if(!running||paused)return;
+  let el=(now()-segStart)/1000;
+  while(el>=segs[idx].dur){
+    segStart+=segs[idx].dur*1000;el=(now()-segStart)/1000;
+    if(idx+1>=segs.length){finish();return}
+    enter(idx+1);
+  }
+  const rem=segs[idx].dur-el,sec=Math.ceil(rem);
+  if(sec<=3&&sec>=1&&sec!==lastCount&&segs[idx].dur>sec){lastCount=sec;beepCount()}
+  paint(rem);
+}
+function paint(rem){
+  const s=segs[idx],m=S.mode,c=S[m];
+  const run=$('run');
+  run.classList.remove('ready','work','rest');run.classList.add(s.t);
+  $('phase').textContent=s.t==='ready'?'Get ready':s.t==='work'?'Work':'Rest';
+  const sec=Math.ceil(rem);
+  $('clock').textContent=sec>=60?fmt(sec):sec;
+  const ref=s.t==='ready'?segs[1]:s;
+  $('pos').textContent=m==='emom'?`Round ${ref.r}/${c.rounds} · Ex ${ref.e}/${c.ex}`:`Round ${ref.r}/${c.rounds}`;
+  let left=rem;for(let j=idx+1;j<segs.length;j++)left+=segs[j].dur;
+  $('left').textContent=fmt(left)+' left';
+  // exercise name and what comes next
+  let ex='',nx='';
+  const nextWork=segs.slice(idx+1).find(x=>x.t==='work');
+  if(m==='emom'){
+    if(s.t==='work')ex=s.name;
+    else ex=nextWork?'Next: '+nextWork.name:'Last one done';
+    if(s.t==='work')nx=nextWork?'Then: '+nextWork.name:'Last exercise';
+  }else{
+    if(s.t==='rest')ex=nextWork?'Round '+nextWork.r+' next':'Last round done';
+  }
+  $('exname').textContent=ex;$('next').textContent=nx;
+  $('prog').style.width=(100*(1-rem/s.dur))+'%';
+}
+function finish(){
+  running=false;clearInterval(timer);beepEnd();sleep();
+  const run=$('run');run.className='on done';
+  $('phase').textContent='Done';$('clock').textContent=fmt((Date.now()-startedAt)/1000);
+  $('exname').textContent='Workout complete';$('next').textContent='';$('pos').textContent='';$('left').textContent='';
+  $('prog').style.width='100%';
+  $('pause').textContent='BACK';
+}
+function exitRun(){running=false;clearInterval(timer);sleep();$('run').className='';$('dlg').className='';renderSetup()}
+
+$('go').addEventListener('click',start);
+$('pause').addEventListener('click',()=>{
+  if(!running){exitRun();return}
+  initAudio();
+  if(paused){segStart+=now()-pausedAt;paused=false;$('pause').textContent='PAUSE';$('run').classList.remove('paused');wake()}
+  else{paused=true;pausedAt=now();$('pause').textContent='RESUME';$('run').classList.add('paused')}
+});
+$('skip').addEventListener('click',()=>{
+  if(!running)return;
+  if(idx+1>=segs.length){finish();return}
+  if(paused){paused=false;$('pause').textContent='PAUSE';$('run').classList.remove('paused')}
+  segStart=now();enter(idx+1);
+});
+$('stop').addEventListener('click',()=>{if(!running){exitRun();return}$('dlg').className='on'});
+$('dEnd').addEventListener('click',exitRun);
+$('dKeep').addEventListener('click',()=>{$('dlg').className=''});
+
+renderSetup();
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
